@@ -311,6 +311,130 @@
     });
   }
 </script>
+<!-- 交付成功弹窗样式（轻量内联，不依赖外部 CSS） -->
+<div id="delivery-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.65); z-index:9999; align-items:center; justify-content:center; padding:20px;">
+  <div style="background:#ffffff; color:#111827; max-width:440px; width:100%; border-radius:12px; padding:28px; box-shadow:0 20px 25px -5px rgba(0,0,0,0.2); font-family:system-ui,-apple-system,sans-serif; text-align:center;">
+    <div style="width:48px; height:48px; background:#dcfce7; color:#16a34a; border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 16px; font-size:24px; font-weight:bold;">✓</div>
+    <h3 style="margin:0 0 8px; font-size:20px;">Payment Successful!</h3>
+    <p style="margin:0 0 16px; font-size:14px; color:#4b5563; line-height:1.5;">
+      Thank you for purchasing <strong>Ledgerly</strong>. Your download should start automatically.
+    </p>
+    <div id="order-receipt-info" style="background:#f3f4f6; border-radius:8px; padding:10px 12px; font-size:12px; color:#374151; margin-bottom:20px; word-break:break-all;"></div>
+    <a id="manual-download-btn" href="./Ledgerly-v1.0.zip" download="Ledgerly-v1.0.zip" style="display:inline-block; width:100%; box-sizing:border-box; background:#16a34a; color:#ffffff; text-decoration:none; font-weight:600; padding:12px 16px; border-radius:8px; margin-bottom:10px;">
+      Download Ledgerly Package (.zip)
+    </a>
+    <button onclick="closeDeliveryModal()" style="background:transparent; border:none; color:#6b7280; font-size:13px; cursor:pointer; padding:6px;">
+      Close window
+    </button>
+  </div>
+</div>
+
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
+<script>
+  // 1. 配置交付包路径（确保该文件已上传至 GitHub 仓库对应目录）
+  const DELIVERY_FILE_URL = './Ledgerly-v1.0.zip';
+  const DELIVERY_FILE_NAME = 'Ledgerly-v1.0.zip';
+  const STORAGE_KEY = 'ledgerly_purchase_receipt';
+
+  // 2. 初始化 Paddle
+  Paddle.Initialize({
+    token: 'live_bac046d404b27340f4c0b7788a7',
+    eventCallback: function(event) {
+      if (event.name === 'checkout.completed') {
+        handlePurchaseSuccess(event.data);
+      }
+      if (event.name === 'checkout.error') {
+        console.error('Paddle Checkout Error:', event);
+      }
+    }
+  });
+
+  // 3. 购买按钮点击入口
+  function openCheckout(e) {
+    if (e) e.preventDefault();
+    Paddle.Checkout.open({
+      items: [
+        {
+          priceId: 'pri_01m97yeavsxtjh4x4n6a3tee91',
+          quantity: 1
+        }
+      ]
+    });
+  }
+
+  // 4. 付款成功后的处理逻辑
+  function handlePurchaseSuccess(data) {
+    Paddle.Checkout.close();
+
+    const receipt = {
+      transactionId: data?.transaction_id || 'Completed',
+      email: data?.customer?.email || '',
+      purchasedAt: new Date().toISOString()
+    };
+
+    // 保存到本地，刷新页面后仍保留下载权限
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(receipt));
+    } catch (err) {}
+
+    unlockDownloadState(receipt);
+    showDeliveryModal(receipt);
+    triggerFileDownload();
+  }
+
+  // 5. 自动触发下载
+  function triggerFileDownload() {
+    const link = document.createElement('a');
+    link.href = DELIVERY_FILE_URL;
+    link.download = DELIVERY_FILE_NAME;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  // 6. 显示交付弹窗
+  function showDeliveryModal(receipt) {
+    const modal = document.getElementById('delivery-modal');
+    const infoBox = document.getElementById('order-receipt-info');
+    const dlBtn = document.getElementById('manual-download-btn');
+
+    dlBtn.href = DELIVERY_FILE_URL;
+    dlBtn.download = DELIVERY_FILE_NAME;
+    infoBox.innerHTML = `Order ID: <strong>${receipt.transactionId}</strong>` +
+      (receipt.email ? `<br>Receipt sent to: <strong>${receipt.email}</strong>` : '');
+
+    modal.style.display = 'flex';
+  }
+
+  function closeDeliveryModal() {
+    document.getElementById('delivery-modal').style.display = 'none';
+  }
+
+  // 7. 将页面主购买按钮切换为已购下载按钮
+  function unlockDownloadState(receipt) {
+    const buyBtns = document.querySelectorAll('.btn-primary');
+    buyBtns.forEach(btn => {
+      btn.textContent = 'Download Ledgerly (Purchased)';
+      btn.href = DELIVERY_FILE_URL;
+      btn.setAttribute('download', DELIVERY_FILE_NAME);
+      btn.onclick = function(e) {
+        e.preventDefault();
+        showDeliveryModal(receipt);
+        triggerFileDownload();
+      };
+    });
+  }
+
+  // 8. 页面加载时检查是否已购买过
+  document.addEventListener('DOMContentLoaded', function() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        unlockDownloadState(JSON.parse(saved));
+      }
+    } catch (err) {}
+  });
+</script>
 <body>
   <header>
     <div class="container nav-wrap">
